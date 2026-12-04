@@ -1,6 +1,43 @@
 const API_KEY_STORAGE = "stillframe.youtubeApiKey";
 const SAVED_STORAGE = "stillframe.savedVideos";
 const API_BASE = "https://www.googleapis.com/youtube/v3";
+const FEATURED_VIDEOS = [
+  {
+    id: "YE7VzlLtp-4",
+    title: "Big Buck Bunny",
+    channel: "Blender",
+    publishedAt: "",
+    thumbnail: "https://i.ytimg.com/vi/YE7VzlLtp-4/hqdefault.jpg",
+  },
+  {
+    id: "eRsGyueVLvQ",
+    title: "Sintel - Open Movie by Blender Foundation",
+    channel: "Blender",
+    publishedAt: "",
+    thumbnail: "https://i.ytimg.com/vi/eRsGyueVLvQ/hqdefault.jpg",
+  },
+  {
+    id: "5qap5aO4i9A",
+    title: "lofi hip hop radio - beats to relax/study to",
+    channel: "Lofi Girl",
+    publishedAt: "",
+    thumbnail: "https://i.ytimg.com/vi/5qap5aO4i9A/hqdefault.jpg",
+  },
+  {
+    id: "17jymDn0W6U",
+    title: "The Known Universe by AMNH",
+    channel: "American Museum of Natural History",
+    publishedAt: "",
+    thumbnail: "https://i.ytimg.com/vi/17jymDn0W6U/hqdefault.jpg",
+  },
+  {
+    id: "arj7oStGLkU",
+    title: "Inside the Mind of a Master Procrastinator",
+    channel: "TED",
+    publishedAt: "",
+    thumbnail: "https://i.ytimg.com/vi/arj7oStGLkU/hqdefault.jpg",
+  },
+];
 
 const elements = {
   breadcrumbCurrent: document.querySelector("#breadcrumbCurrent"),
@@ -34,7 +71,7 @@ let activeView = "search";
 let currentVideo = null;
 let currentQuery = "";
 let requestController = null;
-let videos = [];
+let videos = FEATURED_VIDEOS;
 let savedVideos = loadSavedVideos();
 
 function loadSavedVideos() {
@@ -117,7 +154,7 @@ function openSettings() {
 function renderVideos(items) {
   elements.resultsGrid.replaceChildren();
   elements.statusMessage.hidden = true;
-  elements.sortControl.hidden = activeView === "saved";
+  elements.sortControl.hidden = activeView !== "search" || !currentQuery;
 
   if (items.length === 0) {
     setStatus(
@@ -357,7 +394,7 @@ function submitSearch(value) {
       thumbnail: `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`,
     };
     currentQuery = "";
-    videos = [];
+    videos = FEATURED_VIDEOS;
     activeView = "search";
     elements.navItems.forEach((item) => item.classList.toggle("is-active", item.dataset.view === "search"));
     elements.breadcrumbCurrent.textContent = "DISCOVER";
@@ -400,11 +437,10 @@ elements.navItems.forEach((item) => {
       activeView = "search";
       elements.navItems.forEach((navItem) => navItem.classList.toggle("is-active", navItem === item));
       elements.breadcrumbCurrent.textContent = "DISCOVER";
-      elements.resultsKicker.textContent = currentQuery ? "YOUR SEARCH" : "A GOOD PLACE TO START";
-      elements.resultsHeading.textContent = currentQuery ? `Results for “${currentQuery}”` : "Made for your kind of curious";
+      elements.resultsKicker.textContent = currentQuery ? "YOUR SEARCH" : "HAND-PICKED TO GET YOU STARTED";
+      elements.resultsHeading.textContent = currentQuery ? `Results for “${currentQuery}”` : "A few good things to watch";
       elements.resultsHeading.append(createHeadingPeriod());
-      if (currentQuery) renderVideos(videos);
-      else setStatus("Search for something you love, or paste a YouTube link to play it here.");
+      renderVideos(videos);
     }
   });
 });
@@ -444,3 +480,4 @@ elements.settingsDialog.addEventListener("click", (event) => {
 });
 
 updateSavedCount();
+renderVideos(videos);

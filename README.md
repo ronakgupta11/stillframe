@@ -1,6 +1,6 @@
 # Stillframe
 
-A lightweight YouTube search and watch app. Search uses the official YouTube Data API; playback uses YouTube's privacy-enhanced embedded player.
+A lightweight YouTube search and watch app. The home page includes a handful of curated videos to play right away. Search uses the official YouTube Data API; playback uses YouTube's privacy-enhanced embedded player.
 
 ## Run locally
 
