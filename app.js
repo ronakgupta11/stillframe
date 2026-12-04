@@ -3,6 +3,34 @@ const SAVED_STORAGE = "stillframe.savedVideos";
 const API_BASE = "https://www.googleapis.com/youtube/v3";
 const FEATURED_VIDEOS = [
   {
+    id: "MxIEUzBJn8U",
+    title: "Gehra Hua - 8K Video",
+    channel: "Saregama Music",
+    publishedAt: "",
+    thumbnail: "https://i.ytimg.com/vi/MxIEUzBJn8U/hqdefault.jpg",
+  },
+  {
+    id: "eTl-FnVvGu0",
+    title: "Vaaste - 8K Video Song",
+    channel: "T-Series",
+    publishedAt: "",
+    thumbnail: "https://i.ytimg.com/vi/eTl-FnVvGu0/hqdefault.jpg",
+  },
+  {
+    id: "FYTw_evGwpY",
+    title: "Garmi - 8K Video Song",
+    channel: "T-Series",
+    publishedAt: "",
+    thumbnail: "https://i.ytimg.com/vi/FYTw_evGwpY/hqdefault.jpg",
+  },
+  {
+    id: "-YGehldC-PA",
+    title: "Taras - 8K Video",
+    channel: "Zee Music Company",
+    publishedAt: "",
+    thumbnail: "https://i.ytimg.com/vi/-YGehldC-PA/hqdefault.jpg",
+  },
+  {
     id: "YE7VzlLtp-4",
     title: "Big Buck Bunny",
     channel: "Blender",
