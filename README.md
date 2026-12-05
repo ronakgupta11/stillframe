@@ -20,6 +20,8 @@ Then open `http://localhost:8000`.
 
 The key is stored in this browser's local storage and is sent only to Google's YouTube Data API. Restrict the key to YouTube Data API v3 and, when hosted, to your site's HTTP referrer. You can also paste a YouTube video URL into the search field to play it without configuring an API key.
 
+The app keeps the 12 most recently played videos in this browser's local storage. Pasting a YouTube playlist URL, or a video URL containing a playlist ID, opens that playlist in the embedded player.
+
 ## Deploy to Vercel
 
 Stillframe is a static site and needs no build step or environment variables. You can import its Git repository in Vercel, or deploy from this folder with the Vercel CLI:

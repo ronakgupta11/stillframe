@@ -41,6 +41,15 @@
             <span>Watch later</span>
             <span class="saved-count" id="savedCount" hidden>0</span>
           </button>
+          <button class="nav-item" data-view="history" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8"></circle>
+              <path d="M12 7v5l3 2"></path>
+              <path d="M4.5 8.5 3 10V6.5"></path>
+            </svg>
+            <span>History</span>
+            <span class="saved-count" id="historyCount" hidden>0</span>
+          </button>
         </nav>
 
         <div class="sidebar-bottom">
@@ -112,32 +121,50 @@
           </section>
 
           <section class="player-panel" id="playerPanel" aria-label="Video player" hidden>
-            <div class="player-frame" id="playerFrame"></div>
-            <div class="player-details">
-              <div>
-                <div class="player-eyebrow"><span class="live-dot"></span> NOW PLAYING</div>
-                <h2 id="playerTitle"></h2>
-                <p id="playerChannel"></p>
+            <div class="player-layout">
+              <div class="player-main">
+                <div class="player-frame" id="playerFrame"></div>
+                <div class="player-details">
+                  <div class="player-copy">
+                    <div class="player-eyebrow"><span class="live-dot"></span> NOW PLAYING</div>
+                    <h2 id="playerTitle"></h2>
+                    <p id="playerChannel"></p>
+                    <p class="player-description" id="playerDescription" hidden></p>
+                  </div>
+                  <div class="player-actions">
+                    <button class="outline-button" id="playerSaveButton" type="button">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M6.5 4.5h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4v-15a1 1 0 0 1 1-1Z"></path>
+                      </svg>
+                      <span>Save</span>
+                    </button>
+                    <a class="youtube-link" id="youtubeLink" href="#" target="_blank" rel="noreferrer">
+                      Open on YouTube
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M14 4h6v6m-10 4L20 4"></path>
+                        <path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"></path>
+                      </svg>
+                    </a>
+                  </div>
+                </div>
               </div>
-              <div class="player-actions">
-                <button class="outline-button" id="playerSaveButton" type="button">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M6.5 4.5h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4v-15a1 1 0 0 1 1-1Z"></path>
-                  </svg>
-                  <span>Save</span>
-                </button>
-                <a class="youtube-link" id="youtubeLink" href="#" target="_blank" rel="noreferrer">
-                  Open on YouTube
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M14 4h6v6m-10 4L20 4"></path>
-                    <path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"></path>
-                  </svg>
-                </a>
-              </div>
+              <aside class="playback-sidebar" aria-label="Video suggestions">
+                <div class="suggestions-heading">
+                  <div class="section-kicker">UP NEXT</div>
+                  <h3 id="suggestionsTitle">More to explore</h3>
+                </div>
+                <div class="related-list" id="relatedList"></div>
+                <div class="playlist-card" id="playlistCard" hidden>
+                  <div class="player-eyebrow">YOUTUBE PLAYLIST</div>
+                  <p>This video came with a playlist. Browse and play its videos here.</p>
+                  <button class="outline-button" id="playPlaylistButton" type="button">Play full playlist</button>
+                  <a class="youtube-link" id="openPlaylistLink" href="#" target="_blank" rel="noreferrer">Open playlist on YouTube</a>
+                </div>
+              </aside>
             </div>
           </section>
 
-          <section class="results-section" aria-labelledby="resultsHeading">
+          <section class="results-section" id="resultsSection" aria-labelledby="resultsHeading">
             <div class="section-heading">
               <div>
                 <div class="section-kicker" id="resultsKicker">HAND-PICKED TO GET YOU STARTED</div>

@@ -1,5 +1,6 @@
 const API_KEY_STORAGE = "stillframe.youtubeApiKey";
 const SAVED_STORAGE = "stillframe.savedVideos";
+const HISTORY_STORAGE = "stillframe.watchHistory";
 const API_BASE = "https://www.googleapis.com/youtube/v3";
 const FEATURED_VIDEOS = [
   {
@@ -75,13 +76,21 @@ const elements = {
   playerChannel: document.querySelector("#playerChannel"),
   playerFrame: document.querySelector("#playerFrame"),
   playerPanel: document.querySelector("#playerPanel"),
+  playerDescription: document.querySelector("#playerDescription"),
   playerSaveButton: document.querySelector("#playerSaveButton"),
   playerTitle: document.querySelector("#playerTitle"),
   quickSearchButtons: [...document.querySelectorAll("[data-query]")],
+  relatedList: document.querySelector("#relatedList"),
   resultsGrid: document.querySelector("#resultsGrid"),
   resultsHeading: document.querySelector("#resultsHeading"),
   resultsKicker: document.querySelector("#resultsKicker"),
+  resultsSection: document.querySelector("#resultsSection"),
   savedCount: document.querySelector("#savedCount"),
+  historyCount: document.querySelector("#historyCount"),
+  suggestionsTitle: document.querySelector("#suggestionsTitle"),
+  playlistCard: document.querySelector("#playlistCard"),
+  playPlaylistButton: document.querySelector("#playPlaylistButton"),
+  openPlaylistLink: document.querySelector("#openPlaylistLink"),
   searchForm: document.querySelector("#searchForm"),
   searchInput: document.querySelector("#searchInput"),
   settingsButton: document.querySelector("#settingsButton"),
@@ -97,10 +106,12 @@ const elements = {
 
 let activeView = "search";
 let currentVideo = null;
+let currentPlaylistId = null;
 let currentQuery = "";
 let requestController = null;
 let videos = FEATURED_VIDEOS;
 let savedVideos = loadSavedVideos();
+let historyVideos = loadHistory();
 
 function loadSavedVideos() {
   try {
@@ -114,9 +125,31 @@ function loadSavedVideos() {
   }
 }
 
+function loadHistory() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(HISTORY_STORAGE) || "[]");
+    return Array.isArray(stored)
+      ? stored.filter((video) => video && typeof video.id === "string").slice(0, 12)
+      : [];
+  } catch (error) {
+    console.error("Could not read watch history from local storage.", error);
+    return [];
+  }
+}
+
 function persistSavedVideos() {
   localStorage.setItem(SAVED_STORAGE, JSON.stringify(savedVideos));
   updateSavedCount();
+}
+
+function persistHistory() {
+  localStorage.setItem(HISTORY_STORAGE, JSON.stringify(historyVideos));
+  updateHistoryCount();
+}
+
+function updateHistoryCount() {
+  elements.historyCount.textContent = String(historyVideos.length);
+  elements.historyCount.hidden = historyVideos.length === 0;
 }
 
 function updateSavedCount() {
@@ -124,12 +157,18 @@ function updateSavedCount() {
   elements.savedCount.hidden = savedVideos.length === 0;
 }
 
+function recordHistory(video) {
+  const entry = { ...video, watchedAt: new Date().toISOString() };
+  historyVideos = [entry, ...historyVideos.filter((item) => item.id !== video.id)].slice(0, 12);
+  persistHistory();
+}
+
 function setStatus(message, state = "default") {
   elements.statusMessage.className = `status-message${state === "default" ? "" : ` is-${state}`}`;
   elements.statusMessage.replaceChildren();
 
   const icon = document.createElement("span");
-  icon.className = "status-sparkle";
+  icon.className = state === "loading" ? "status-spinner" : "status-sparkle";
   icon.setAttribute("aria-hidden", "true");
   icon.textContent = state === "error" ? "!" : "✳";
 
@@ -137,13 +176,14 @@ function setStatus(message, state = "default") {
   text.textContent = message;
   elements.statusMessage.append(icon, text);
   elements.statusMessage.hidden = false;
+  elements.resultsSection.setAttribute("aria-busy", String(state === "loading"));
 }
 
 function setLoading(message) {
   setStatus(message, "loading");
 }
 
-function getVideoId(input) {
+function parseYouTubeLink(input) {
   let url;
   try {
     const normalizedInput = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`;
@@ -154,23 +194,26 @@ function getVideoId(input) {
 
   const host = url.hostname.replace(/^www\./, "").toLowerCase();
   if (host === "youtu.be") {
-    return url.pathname.split("/").filter(Boolean)[0] || null;
+    return {
+      videoId: url.pathname.split("/").filter(Boolean)[0] || null,
+      playlistId: url.searchParams.get("list"),
+    };
   }
+  if (!["youtube.com", "m.youtube.com", "music.youtube.com"].includes(host)) return null;
 
-  if (!["youtube.com", "m.youtube.com", "music.youtube.com"].includes(host)) {
-    return null;
-  }
-
-  if (url.pathname === "/watch") {
-    return url.searchParams.get("v");
-  }
-
-  const match = url.pathname.match(/^\/(?:embed|shorts|live)\/([^/?]+)/);
-  return match?.[1] || null;
+  const pathMatch = url.pathname.match(/^\/(?:embed|shorts|live)\/([^/?]+)/);
+  return {
+    videoId: url.pathname === "/watch" ? url.searchParams.get("v") : pathMatch?.[1] || null,
+    playlistId: url.searchParams.get("list"),
+  };
 }
 
 function validVideoId(id) {
   return typeof id === "string" && /^[A-Za-z0-9_-]{11}$/.test(id);
+}
+
+function validPlaylistId(id) {
+  return typeof id === "string" && /^[A-Za-z0-9_-]{10,100}$/.test(id);
 }
 
 function openSettings() {
@@ -182,13 +225,16 @@ function openSettings() {
 function renderVideos(items) {
   elements.resultsGrid.replaceChildren();
   elements.statusMessage.hidden = true;
+  elements.resultsSection.setAttribute("aria-busy", "false");
   elements.sortControl.hidden = activeView !== "search" || !currentQuery;
 
   if (items.length === 0) {
     setStatus(
       activeView === "saved"
         ? "Your watch-later list is empty. Save a video from search results to keep it here."
-        : "No videos found. Try a different search.",
+        : activeView === "history"
+          ? "Videos you play will appear here. Your recent history stays in this browser."
+          : "No videos found. Try a different search.",
     );
     return;
   }
@@ -240,7 +286,11 @@ function createVideoCard(video) {
   channel.textContent = video.channel || "YouTube";
   const date = document.createElement("div");
   date.className = "video-date";
-  date.textContent = video.publishedAt ? formatDate(video.publishedAt) : "";
+  date.textContent = activeView === "history" && video.watchedAt
+    ? `Watched ${formatDate(video.watchedAt)}`
+    : video.publishedAt
+      ? formatDate(video.publishedAt)
+      : "";
   copy.append(title, channel, date);
 
   const saveButton = document.createElement("button");
@@ -254,6 +304,58 @@ function createVideoCard(video) {
   meta.append(avatar, copy, saveButton);
   card.append(thumbnailButton, meta);
   return card;
+}
+
+function currentContextVideos() {
+  if (activeView === "saved") return savedVideos;
+  if (activeView === "history") return historyVideos;
+  return videos;
+}
+
+function renderRelatedVideos(video) {
+  elements.relatedList.replaceChildren();
+  elements.suggestionsTitle.textContent = activeView === "history" ? "From your history" : "More to explore";
+  elements.playlistCard.hidden = !validPlaylistId(currentPlaylistId);
+  if (currentPlaylistId) {
+    elements.openPlaylistLink.href = `https://www.youtube.com/playlist?list=${encodeURIComponent(currentPlaylistId)}`;
+  }
+
+  const related = currentContextVideos()
+    .filter((item) => item.id !== video?.id)
+    .slice(0, 6);
+
+  if (related.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "related-empty";
+    empty.textContent = "Play more videos to build your suggestions.";
+    elements.relatedList.append(empty);
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  related.forEach((item) => {
+    const button = document.createElement("button");
+    button.className = "related-video";
+    button.type = "button";
+    button.addEventListener("click", () => playVideo(item));
+
+    const image = document.createElement("img");
+    image.className = "related-thumbnail";
+    image.src = item.thumbnail;
+    image.alt = "";
+    image.loading = "lazy";
+
+    const copy = document.createElement("span");
+    copy.className = "related-copy";
+    const title = document.createElement("strong");
+    title.textContent = item.title;
+    const channel = document.createElement("small");
+    channel.textContent = item.channel || "YouTube";
+    copy.append(title, channel);
+    button.append(image, copy);
+    fragment.append(button);
+  });
+  elements.relatedList.append(fragment);
 }
 
 function formatDate(value) {
@@ -274,11 +376,8 @@ function toggleSaved(video) {
   }
   persistSavedVideos();
 
-  if (activeView === "saved") {
-    showSavedVideos();
-  } else {
-    renderVideos(videos);
-  }
+  if (activeView === "saved") showSavedVideos();
+  else renderVideos(currentContextVideos());
   updatePlayerSaveButton();
 }
 
@@ -290,15 +389,27 @@ function updatePlayerSaveButton() {
   elements.playerSaveButton.querySelector("span").textContent = saved ? "Saved" : "Save";
 }
 
-function playVideo(video) {
+function closePlayer() {
+  currentVideo = null;
+  currentPlaylistId = null;
+  elements.playerPanel.hidden = true;
+  elements.playerFrame.replaceChildren();
+  elements.playerSaveButton.hidden = true;
+  elements.playlistCard.hidden = true;
+}
+
+function playVideo(video, playlistId = video.playlistId) {
   if (!validVideoId(video.id)) {
     setStatus("That video link does not look valid. Use a standard YouTube video URL.", "error");
     return;
   }
 
-  currentVideo = video;
+  currentPlaylistId = validPlaylistId(playlistId) ? playlistId : null;
+  currentVideo = { ...video, playlistId: currentPlaylistId };
   const iframe = document.createElement("iframe");
-  iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&rel=0`;
+  const playerParams = new URLSearchParams({ autoplay: "1", rel: "0" });
+  if (currentPlaylistId) playerParams.set("list", currentPlaylistId);
+  iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?${playerParams}`;
   iframe.title = video.title;
   iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
   iframe.allowFullscreen = true;
@@ -306,9 +417,44 @@ function playVideo(video) {
   elements.playerFrame.replaceChildren(iframe);
   elements.playerTitle.textContent = video.title;
   elements.playerChannel.textContent = video.channel || "Playing from YouTube";
+  elements.playerDescription.textContent = video.description || "";
+  elements.playerDescription.hidden = !video.description;
   elements.youtubeLink.href = `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`;
+  if (currentPlaylistId) {
+    elements.youtubeLink.href += `&list=${encodeURIComponent(currentPlaylistId)}`;
+  }
+  elements.playerSaveButton.hidden = false;
   elements.playerPanel.hidden = false;
+  recordHistory(currentVideo);
   updatePlayerSaveButton();
+  if (activeView === "history") renderVideos(historyVideos);
+  renderRelatedVideos(currentVideo);
+  elements.playerPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function playPlaylist(playlistId) {
+  if (!validPlaylistId(playlistId)) {
+    setStatus("That YouTube playlist link does not look valid.", "error");
+    return;
+  }
+
+  currentVideo = null;
+  currentPlaylistId = playlistId;
+  const iframe = document.createElement("iframe");
+  iframe.src = `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(playlistId)}&autoplay=1&rel=0`;
+  iframe.title = "YouTube playlist";
+  iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+  iframe.allowFullscreen = true;
+  iframe.referrerPolicy = "strict-origin-when-cross-origin";
+  elements.playerFrame.replaceChildren(iframe);
+  elements.playerTitle.textContent = "YouTube playlist";
+  elements.playerChannel.textContent = "Browse and play videos in this playlist";
+  elements.playerDescription.textContent = "";
+  elements.playerDescription.hidden = true;
+  elements.playerSaveButton.hidden = true;
+  elements.youtubeLink.href = `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`;
+  elements.playerPanel.hidden = false;
+  renderRelatedVideos(null);
   elements.playerPanel.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -319,6 +465,7 @@ function videoFromApiItem(item) {
     id,
     title: item.snippet?.title || "Untitled video",
     channel: item.snippet?.channelTitle || "YouTube",
+    description: item.snippet?.description || "",
     publishedAt: item.snippet?.publishedAt || "",
     thumbnail:
       item.snippet?.thumbnails?.high?.url ||
@@ -328,15 +475,26 @@ function videoFromApiItem(item) {
   };
 }
 
-async function searchVideos(query) {
-  currentQuery = query;
-  const apiKey = localStorage.getItem(API_KEY_STORAGE)?.trim();
-  if (!apiKey) {
-    setStatus("Add a YouTube Data API key in Settings to search, or paste a YouTube link to play a video.", "error");
-    openSettings();
-    return;
+function renderSearchSkeletons() {
+  const fragment = document.createDocumentFragment();
+  for (let index = 0; index < 6; index += 1) {
+    const card = document.createElement("div");
+    card.className = "skeleton-card";
+    const thumbnail = document.createElement("div");
+    thumbnail.className = "skeleton-thumbnail";
+    const title = document.createElement("div");
+    title.className = "skeleton-line";
+    const channel = document.createElement("div");
+    channel.className = "skeleton-line is-short";
+    card.append(thumbnail, title, channel);
+    fragment.append(card);
   }
+  elements.resultsGrid.replaceChildren(fragment);
+}
 
+async function searchVideos(query) {
+  requestController?.abort();
+  currentQuery = query;
   activeView = "search";
   elements.searchInput.value = query;
   elements.resultsHeading.textContent = `Results for “${query}”`;
@@ -346,8 +504,18 @@ async function searchVideos(query) {
   elements.navItems.forEach((item) => item.classList.toggle("is-active", item.dataset.view === "search"));
   elements.breadcrumbCurrent.textContent = "DISCOVER";
   elements.resultsGrid.replaceChildren();
-  setLoading("Looking for something good…");
-  requestController?.abort();
+  closePlayer();
+  elements.resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const apiKey = localStorage.getItem(API_KEY_STORAGE)?.trim();
+  if (!apiKey) {
+    setStatus("Add a YouTube Data API key in Settings to search, or paste a YouTube link to play a video.", "error");
+    openSettings();
+    return;
+  }
+
+  setLoading(`Searching YouTube for “${query}”…`);
+  renderSearchSkeletons();
   requestController = new AbortController();
 
   const params = new URLSearchParams({
@@ -377,6 +545,7 @@ async function searchVideos(query) {
     }
   } catch (error) {
     if (error.name === "AbortError") return;
+    elements.resultsGrid.replaceChildren();
     const message = error instanceof TypeError
       ? "Could not reach YouTube. Check your connection and try again."
       : error.message;
@@ -392,6 +561,7 @@ function createHeadingPeriod() {
 }
 
 function showSavedVideos() {
+  requestController?.abort();
   activeView = "saved";
   elements.navItems.forEach((item) => item.classList.toggle("is-active", item.dataset.view === "saved"));
   elements.breadcrumbCurrent.textContent = "WATCH LATER";
@@ -400,44 +570,79 @@ function showSavedVideos() {
   elements.resultsHeading.append(createHeadingPeriod());
   elements.searchInput.value = "";
   elements.sortControl.hidden = true;
-  elements.playerPanel.hidden = true;
+  closePlayer();
   renderVideos(savedVideos);
+}
+
+function showHistory() {
+  requestController?.abort();
+  activeView = "history";
+  elements.navItems.forEach((item) => item.classList.toggle("is-active", item.dataset.view === "history"));
+  elements.breadcrumbCurrent.textContent = "HISTORY";
+  elements.resultsKicker.textContent = "RECENTLY PLAYED";
+  elements.resultsHeading.textContent = "Pick up where you left off";
+  elements.resultsHeading.append(createHeadingPeriod());
+  elements.searchInput.value = "";
+  elements.sortControl.hidden = true;
+  closePlayer();
+  renderVideos(historyVideos);
 }
 
 function submitSearch(value) {
   const query = value.trim();
   if (!query) return;
 
-  const videoId = getVideoId(query);
-  if (videoId) {
-    if (!validVideoId(videoId)) {
-      setStatus("That YouTube link does not contain a valid video ID.", "error");
+  const youtubeLink = parseYouTubeLink(query);
+  if (youtubeLink) {
+    const playlistId = validPlaylistId(youtubeLink.playlistId) ? youtubeLink.playlistId : null;
+    if (validVideoId(youtubeLink.videoId)) {
+      const video = {
+        id: youtubeLink.videoId,
+        title: "YouTube video",
+        channel: "Playing from YouTube",
+        playlistId,
+        publishedAt: "",
+        thumbnail: `https://i.ytimg.com/vi/${encodeURIComponent(youtubeLink.videoId)}/hqdefault.jpg`,
+      };
+      requestController?.abort();
+      currentQuery = "";
+      videos = FEATURED_VIDEOS;
+      activeView = "search";
+      elements.navItems.forEach((item) => item.classList.toggle("is-active", item.dataset.view === "search"));
+      elements.breadcrumbCurrent.textContent = "DISCOVER";
+      elements.sortControl.hidden = true;
+      playVideo(video, playlistId);
+      elements.resultsHeading.textContent = "Ready when you are";
+      elements.resultsHeading.append(createHeadingPeriod());
+      elements.resultsKicker.textContent = "PASTED VIDEO";
+      elements.resultsGrid.replaceChildren();
+      setStatus("Video loaded in the player above. Press play if it does not start automatically.");
       return;
     }
-    const video = {
-      id: videoId,
-      title: "YouTube video",
-      channel: "Playing from YouTube",
-      publishedAt: "",
-      thumbnail: `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`,
-    };
-    currentQuery = "";
-    videos = FEATURED_VIDEOS;
-    activeView = "search";
-    elements.navItems.forEach((item) => item.classList.toggle("is-active", item.dataset.view === "search"));
-    elements.breadcrumbCurrent.textContent = "DISCOVER";
-    elements.sortControl.hidden = true;
-    playVideo(video);
-    elements.resultsHeading.textContent = "Ready when you are";
-    elements.resultsHeading.append(createHeadingPeriod());
-    elements.resultsKicker.textContent = "PASTED VIDEO";
-    elements.resultsGrid.replaceChildren();
-    setStatus("Video loaded in the player above. Press play if it does not start automatically.");
+
+    if (playlistId) {
+      requestController?.abort();
+      currentQuery = "";
+      videos = FEATURED_VIDEOS;
+      activeView = "search";
+      elements.navItems.forEach((item) => item.classList.toggle("is-active", item.dataset.view === "search"));
+      elements.breadcrumbCurrent.textContent = "DISCOVER";
+      elements.sortControl.hidden = true;
+      playPlaylist(playlistId);
+      elements.resultsHeading.textContent = "Playlist loaded";
+      elements.resultsHeading.append(createHeadingPeriod());
+      elements.resultsKicker.textContent = "FROM YOUTUBE";
+      elements.resultsGrid.replaceChildren();
+      elements.statusMessage.hidden = true;
+      return;
+    }
+
+    setStatus("That YouTube link does not contain a valid video or playlist.", "error");
     return;
   }
 
-  if (/^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\//i.test(query)) {
-    setStatus("That YouTube link does not look valid. Paste a video URL such as youtube.com/watch?v=…", "error");
+  if (/^(https?:\/\/)?(www\.)?(youtube\.com|m\.youtube\.com|music\.youtube\.com|youtu\.be)\//i.test(query)) {
+    setStatus("That YouTube link does not look valid. Paste a YouTube watch or playlist URL.", "error");
     return;
   }
 
@@ -461,6 +666,8 @@ elements.navItems.forEach((item) => {
   item.addEventListener("click", () => {
     if (item.dataset.view === "saved") {
       showSavedVideos();
+    } else if (item.dataset.view === "history") {
+      showHistory();
     } else {
       activeView = "search";
       elements.navItems.forEach((navItem) => navItem.classList.toggle("is-active", navItem === item));
@@ -475,6 +682,10 @@ elements.navItems.forEach((item) => {
 
 elements.playerSaveButton.addEventListener("click", () => {
   if (currentVideo) toggleSaved(currentVideo);
+});
+
+elements.playPlaylistButton.addEventListener("click", () => {
+  if (currentPlaylistId) playPlaylist(currentPlaylistId);
 });
 
 elements.settingsButton.addEventListener("click", openSettings);
@@ -508,4 +719,5 @@ elements.settingsDialog.addEventListener("click", (event) => {
 });
 
 updateSavedCount();
+updateHistoryCount();
 renderVideos(videos);
